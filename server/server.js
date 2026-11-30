@@ -9,6 +9,8 @@ app.use(express.json());
 
 app.get('/api/health', (req, res) => res.json({ ok: true }));
 app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/users', require('./routes/userRoutes'));
+app.use('/api/contacts', require('./routes/contactRoutes'));
 
 const PORT = process.env.PORT || 5000;
 connectDB().then(() => {
