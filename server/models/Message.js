@@ -5,6 +5,7 @@ const messageSchema = new mongoose.Schema(
     chat: { type: mongoose.Schema.Types.ObjectId, ref: 'Chat', required: true, index: true },
     sender: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     text: { type: String, required: true, trim: true, maxlength: 2000 },
+    type: { type: String, enum: ['text', 'call'], default: 'text' },
     read: { type: Boolean, default: false },
   },
   { timestamps: true }

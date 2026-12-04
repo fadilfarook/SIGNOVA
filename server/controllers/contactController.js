@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const ContactRequest = require('../models/ContactRequest');
-const User = require('../models/user');
+const User = require('../models/User');
 
 exports.sendRequest = async (req, res) => {
   const { userId } = req.body;
@@ -39,6 +39,9 @@ exports.getIncomingRequests = async (req, res) => {
 };
 
 exports.acceptRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid request id' });
+  }
   const request = await ContactRequest.findOne({
     _id: req.params.id,
     receiver: req.user._id,
@@ -52,6 +55,9 @@ exports.acceptRequest = async (req, res) => {
 };
 
 exports.rejectRequest = async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid request id' });
+  }
   const result = await ContactRequest.deleteOne({
     _id: req.params.id,
     receiver: req.user._id,

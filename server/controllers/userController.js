@@ -3,7 +3,7 @@ exports.getMe = (req, res) => {
   res.json({ id: _id, username, email, avatar });
 };
 
-const User = require('../models/user');
+const User = require('../models/User');
 
 exports.searchUsers = async (req, res) => {
   const q = (req.query.q || '').trim();
