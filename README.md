@@ -141,7 +141,7 @@ ASL model results: [dataset size, number of people recorded, test accuracy, conf
 
 | Member | Area |
 |---|---|
-| [Name] | Backend: auth, contacts, chats, sockets, call history |
-| [Name] | WebRTC calling |
-| [Name] | ASL recognition |
-| [Name] | Frontend |
+| [MUHAMMED FADIL FAROOK] | Backend: auth, contacts, chats, sockets, call history |
+| [SANAY N] | WebRTC calling |
+| [MOHAMMED FADI MOIDEEN] | ASL recognition |
+| [MOHAMMED SARBHAS] | Frontend |
