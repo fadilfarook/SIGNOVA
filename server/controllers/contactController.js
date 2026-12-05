@@ -3,7 +3,7 @@ const ContactRequest = require('../models/ContactRequest');
 const User = require('../models/User');
 
 exports.sendRequest = async (req, res) => {
-  const { userId } = req.body;
+  const { userId } = req.body || {};
   const me = req.user._id;
 
   if (!mongoose.isValidObjectId(userId)) {

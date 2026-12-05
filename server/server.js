@@ -6,6 +6,7 @@ const cors = require('cors');
 const connectDB = require('./config/db');
 const User = require('./models/User');
 const initSocket = require('./socket');
+const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
 app.use(cors());
@@ -17,6 +18,8 @@ app.use('/api/users', require('./routes/userRoutes'));
 app.use('/api/contacts', require('./routes/contactRoutes'));
 app.use('/api/chats', require('./routes/chatRoutes'));
 app.use('/api/calls', require('./routes/callRoutes'));
+app.use('/api', notFound);
+app.use(errorHandler);
 
 const server = http.createServer(app);
 initSocket(server);

@@ -31,13 +31,9 @@ module.exports = (httpServer) => {
     socket.join(userRoom(userId));
     registerCallHandlers(io, socket);
 
-    // Online status: only mark online on the first open connection
+    // Track open connection count and register handlers before awaiting DB
     const count = (openSockets.get(userId) || 0) + 1;
     openSockets.set(userId, count);
-    if (count === 1) {
-      await User.findByIdAndUpdate(userId, { isOnline: true });
-      socket.broadcast.emit('presence', { userId, isOnline: true });
-    }
 
     socket.on('send_message', async ({ chatId, text } = {}, ack) => {
       try {
@@ -63,9 +59,22 @@ module.exports = (httpServer) => {
 
       openSockets.delete(userId);
       const lastSeen = new Date();
-      await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen });
-      socket.broadcast.emit('presence', { userId, isOnline: false, lastSeen });
+      try {
+        await User.findByIdAndUpdate(userId, { isOnline: false, lastSeen });
+        socket.broadcast.emit('presence', { userId, isOnline: false, lastSeen });
+      } catch (err) {
+        console.error('Could not update offline status:', err.message);
+      }
     });
+
+    if (count === 1) {
+      try {
+        await User.findByIdAndUpdate(userId, { isOnline: true });
+        socket.broadcast.emit('presence', { userId, isOnline: true });
+      } catch (err) {
+        console.error('Could not update online status:', err.message);
+      }
+    }
   });
 
   return io;

@@ -101,19 +101,25 @@ function registerCallHandlers(io, socket) {
     }
 
     // Only accepted contacts can call each other
-    const isContact = await ContactRequest.exists({
-      status: 'accepted',
-      $or: [
-        { sender: user.id, receiver: calleeId },
-        { sender: calleeId, receiver: user.id },
-      ],
-    });
-    if (!isContact) {
-      socket.emit('app:error', { message: 'You can only call your contacts.' });
+    let isContact, calleeOnline;
+    try {
+      isContact = await ContactRequest.exists({
+        status: 'accepted',
+        $or: [
+          { sender: user.id, receiver: calleeId },
+          { sender: calleeId, receiver: user.id },
+        ],
+      });
+      if (!isContact) {
+        socket.emit('app:error', { message: 'You can only call your contacts.' });
+        return;
+      }
+
+      calleeOnline = (await io.in(userRoom(calleeId)).fetchSockets()).length > 0;
+    } catch (err) {
+      socket.emit('app:error', { message: 'Could not start call.' });
       return;
     }
-
-    const calleeOnline = (await io.in(userRoom(calleeId)).fetchSockets()).length > 0;
     if (!calleeOnline || callByUser.has(user.id) || callByUser.has(calleeId)) {
       const reason = !calleeOnline ? 'offline' : 'busy';
       socket.emit('call:unavailable', { calleeId, reason });
@@ -228,8 +234,12 @@ function registerCallHandlers(io, socket) {
     if (!callId) return;
 
     // Only end the call if the user has no other tab/device still connected.
-    const stillOnline = (await io.in(userRoom(user.id)).fetchSockets()).length > 0;
-    if (stillOnline) return;
+    try {
+      const stillOnline = (await io.in(userRoom(user.id)).fetchSockets()).length > 0;
+      if (stillOnline) return;
+    } catch (err) {
+      console.error('Could not check remaining sockets on disconnect:', err.message);
+    }
 
     const call = calls.get(callId);
     if (!call) return;

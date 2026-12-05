@@ -7,7 +7,7 @@ const { saveMessage } = require('../services/messageService');
 const PEOPLE = 'username avatar isOnline lastSeen';
 
 exports.createOrGetChat = async (req, res) => {
-  const { userId } = req.body;
+  const { userId } = req.body || {};
   const me = req.user._id;
 
   if (!mongoose.isValidObjectId(userId)) {
@@ -71,7 +71,7 @@ exports.getMessages = async (req, res) => {
 
 exports.sendMessage = async (req, res) => {
   const { id } = req.params;
-  const text = (req.body.text || '').trim();
+  const text = (req.body?.text || '').trim();
 
   if (!mongoose.isValidObjectId(id)) {
     return res.status(400).json({ message: 'Invalid chat id' });
