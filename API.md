@@ -1,172 +1,121 @@
-# SIGNOVA API
+# Signova Backend API
 
-The backend runs on the configured `PORT` (4000 by default). Protected REST
-routes require `Authorization: Bearer <token>`. JWTs expire after seven days.
+## Run it
 
-## Authentication and users
-
-### `POST /api/auth/register`
-
-Request:
-
-```json
-{
-  "email": "person@example.com",
-  "name": "Full Name",
-  "username": "person_1",
-  "password": "at-least-8-characters"
-}
+```
+git pull origin main
+cd server
+npm install
+copy .env.example .env   (then fill in MONGO_URI and JWT_SECRET)
+npm run dev              (wait for "MongoDB connected" and "Server on 5000")
 ```
 
-Returns `{ "token": "...", "user": { "id": "...", "name": "...", "username": "...", "email": "..." } }`.
-Email and username must be unique. Duplicate values return `Email already
-registered` or `Username already taken`. Registration and login are limited to
-10 requests per IP per 15 minutes.
+- REST base URL: `http://localhost:5000/api`
+- Socket: `http://localhost:5000` (Socket.IO)
+- CORS is open, so `http://localhost:5173` works.
 
-### `POST /api/auth/login`
+## Auth header
 
-Request: `{ "identifier": "email-or-username", "password": "..." }`.
-Success returns the same token/user shape as registration. Invalid credentials
-return the generic `Invalid credentials` error.
+Send `Authorization: Bearer <token>` on every route except register and login.
 
-### `POST /api/auth/forgot-password`
+- Token lasts 7 days. There is no logout endpoint: delete the token on the client.
+- Errors are always JSON: `{ "message": "..." }`
+- Status codes: 400 bad input, 401 not logged in or bad token, 403 not allowed, 404 not found.
+- Dates are ISO strings.
 
-Request: `{ "email": "person@example.com" }`.
-Returns HTTP 202 with the same generic message whether the email is registered
-or not. If it is registered, SIGNOVA sends a password reset link. Configure
-`FRONTEND_URL` and the `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`,
-`SMTP_PASS`, and `SMTP_FROM` environment variables on the backend. Requests are
-limited to 5 per IP per 15 minutes.
+## Auth
 
-### `POST /api/auth/reset-password`
+**POST /auth/register** `{ username, email, password }`
+Username min 3 characters, password min 6.
+201 `{ token, user: { id, username, email } }`
 
-Request: `{ "token": "<reset-token>", "password": "<new-password>" }`.
-Reset tokens expire after 30 minutes and are single-use; only their SHA-256
-hashes are stored. Passwords must be at least 8 characters and contain a
-lowercase letter, uppercase letter, number, and symbol, with a maximum of 72
-UTF-8 bytes for bcrypt. Requests are limited to 10 per IP per 15 minutes.
-Success returns `{ "message": "Your password has been reset. You can now log in." }`.
+**POST /auth/login** `{ email, password }`
+200 `{ token, user: { id, username, email } }`, 401 `{ message }`
 
-### `GET /api/auth/me`
+**GET /users/me**
+200 `{ id, username, email, avatar }`
 
-Returns the authenticated user: `{ "user": { "id": "...", "name": "...", "username": "...", "email": "..." } }`.
+## Search
 
-### `GET /api/users/search?q=<prefix>`
+**GET /users/search?q=abc** (min 2 characters, max 10 results, excludes yourself)
+200 `[ { _id, username, avatar, isOnline } ]`
 
-Searches usernames and names by case-insensitive prefix, returning at most 10
-users and excluding the authenticated user:
+## Contacts
 
-```json
-{ "users": [{ "id": "user-id", "name": "Full Name", "username": "person_1" }] }
-```
+- **POST /contacts/request** `{ userId }`: 201, or 400 `{ message }`
+- **GET /contacts/requests** (incoming, pending): 200 `[ { _id, sender: { _id, username, avatar }, status, createdAt } ]`
+- **PUT /contacts/requests/:id/accept**: 200 `{ message }`
+- **DELETE /contacts/requests/:id** (decline): 200 `{ message }`
+- **GET /contacts**: 200 `[ { _id, username, avatar, isOnline, lastSeen } ]`
 
-Search results do not include email addresses or password hashes.
+There is no endpoint yet for requests you sent.
 
-## Messages and chats
+## Chats
 
-The existing `Message` model is used; no duplicate model is created. Its
-fields are `sender`, `recipient` (ObjectId references to `User`), `text`
-(trimmed, maximum 4000 characters), and `type` (`text` or `call`, default
-`text`), with Mongoose `createdAt`/`updatedAt` timestamps and an index on
-`{ sender, recipient, createdAt }`.
+**POST /chats** `{ userId }` opens or returns the chat with a contact.
+200 `{ _id, participants: [...] }`, 403 if they are not your contact.
 
-The authenticated user ID is always taken from the JWT, never from request
-data.
+**GET /chats** (newest first)
+200 `[ { _id, contact: { _id, username, avatar, isOnline, lastSeen }, lastMessage: { text, type, sender, createdAt, read } | undefined, unread } ]`
 
-### `GET /api/messages/:peerId?limit=50&before=<ISO date>`
+**GET /chats/:chatId/messages** (last 50, oldest first, marks incoming as read)
+200 `[ { _id, chat, sender, text, type, read, createdAt } ]`
+`type` is `text` or `call` (a call summary such as "Video call, 02:15").
 
-Returns a page of conversation messages, oldest-to-newest:
+**POST /chats/:chatId/messages** `{ text }`
+201, saved only and not pushed live. In the app, send messages with the socket event `send_message`.
 
-```json
-{
-  "messages": [{
-    "_id": "message-id",
-    "senderId": "user-id",
-    "recipientId": "peer-id",
-    "text": "Hello",
-    "type": "text",
-    "createdAt": "2026-12-02T00:00:00.000Z",
-    "sentAt": "2026-12-02T00:00:00.000Z"
-  }]
-}
-```
-
-`limit` defaults to 50 and is capped at 100. `before` is an exclusive date
-cursor. Message history does not expose email addresses or password hashes.
-
-### `GET /api/chats`
-
-Returns recent conversations, newest first, with each contact's public name
-and username:
-
-```json
-{
-  "chats": [{
-    "contact": { "id": "user-id", "name": "Full Name", "username": "person_1" },
-    "lastMessage": { "id": "message-id", "text": "Hello", "type": "text" },
-    "lastMessageAt": "2026-12-02T00:00:00.000Z"
-  }]
-}
-```
-
-Recent chats do not expose email addresses or password hashes.
+To talk to a person: `POST /chats { userId }` first, then use the returned `_id`.
 
 ## Call history
 
-### `GET /api/calls?limit=50`
+**GET /calls**
+200 `[ { _id, direction: 'incoming'|'outgoing', contact: { _id, username, avatar }, type: 'audio'|'video', status: 'completed'|'missed'|'rejected'|'cancelled', startedAt, duration (seconds) } ]`
 
-Returns the latest calls in which the authenticated user was the caller or
-callee:
+Calls are saved automatically when they end.
 
-```json
-{
-  "calls": [{
-    "id": "call-id",
-    "direction": "outgoing",
-    "status": "completed",
-    "contact": "user-id",
-    "startedAt": "2026-12-02T00:00:00.000Z",
-    "durationSeconds": 45
-  }]
-}
+## Socket: connect
+
+```js
+const socket = io('http://localhost:5000', { auth: { token } })
 ```
 
-Statuses are `completed`, `missed`, `rejected`, or `cancelled`. When MongoDB is
-available, call attempts are recorded for offline/busy users, timeouts,
-rejections, cancellations, and ended calls. A `type: "call"` message is also
-added to the conversation.
+Refused with "Unauthorized" if the token is bad. Connect after login.
 
-## Socket.IO
+## Socket: messages
 
-Connect with the JWT in the Socket.IO handshake: `auth: { token }`. The server
-authenticates the socket and joins it to the user's private room.
+Client to server:
+- `send_message` `{ chatId, text }`, ack `{ ok, message }` or `{ error }`
 
-### Messaging events
+Server to client:
+- `new_message` `{ _id, chat, sender, text, type, read, createdAt }`. Sent to both people, including the sender's own tabs, so render messages from this event. Call summaries arrive here too (`type: 'call'`, plus `senderName`).
+- `presence` `{ userId, isOnline, lastSeen? }`
 
-- `chat:join` with `{ "peerId": "user-id" }` joins a private conversation.
-- `chat:message` from the client uses `{ "recipientId": "user-id", "text": "..." }`.
-  The server validates and saves the message before broadcasting its saved
-  record (including `_id` and `createdAt`) to both users.
-- `chat:history` accepts `{ "peerId": "user-id", "before": "ISO date" }` and an
-  acknowledgement callback; it returns `{ "messages": [...] }` or `{ "error": "..." }`.
-- `app:error` reports validation, persistence, and socket errors.
+## Socket: calls
 
-### Call events
+Client to server:
+- `call:invite` `{ calleeId, mediaType: 'audio'|'video' }`
+- `call:accept` `{ callId }`
+- `call:reject` `{ callId, reason? }`
+- `call:end` `{ callId }`
+- `call:offer` `{ callId, offer }`
+- `call:answer` `{ callId, answer }`
+- `call:ice-candidate` `{ callId, candidate }`
 
-Existing call event names are retained: `call:invite`, `call:incoming`,
-`call:ringing`, `call:accept`, `call:accepted`, `call:reject`, `call:rejected`,
-`call:offer`, `call:answer`, `call:ice-candidate`, `call:end`, `call:ended`,
-and `call:unavailable`.
+Server to client:
+- `call:ringing` `{ callId, calleeId }` (to the caller)
+- `call:incoming` `{ callId, callerId, callerName, mediaType }`
+- `call:accepted` `{ callId }` (to both; the caller then sends the offer)
+- `call:rejected` `{ callId, reason }`
+- `call:ended` `{ callId, reason }`
+- `call:unavailable` `{ calleeId, reason: 'offline'|'busy' }`
+- `call:offer`, `call:answer`, `call:ice-candidate`: relayed to the other person
+- `app:error` `{ message }`
 
-`call:invite` accepts `{ "calleeId": "user-id", "mediaType": "video" }`;
-`mediaType` may be `video` or `audio` and defaults to `video`. Incoming call
-notifications include the caller's ID/name and `mediaType`. WebRTC offer,
-answer, and ICE candidate events are relayed only between the two call
-participants.
+Rules: only accepted contacts can call each other, the callee must be online, one call per user, and unanswered calls end as missed after 30 seconds.
 
-## Health and development
+## Things to watch
 
-- `GET /api/health` returns `{ "status": "ok" }`.
-- `POST /api/dev-token` is available only outside production when
-  `DEV_AUTH_ENABLED=true`; it is intended for local development, not real
-  account login.
+- Ids are `_id` in most responses, but `id` inside the login and register `user`.
+- In `new_message`, `sender` is the sender's id. Compare it with `user.id` to decide if a bubble is yours.
+- Signaling payloads (`offer`, `answer`, `candidate`) must be objects.

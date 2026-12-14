@@ -10,3 +10,13 @@ exports.saveMessage = async (chatId, senderId, text) => {
   await chat.save();
   return message;
 };
+
+exports.createCallMessage = async (callerId, calleeId, text) => {
+  let chat = await Chat.findOne({ participants: { $all: [callerId, calleeId], $size: 2 } });
+  if (!chat) chat = await Chat.create({ participants: [callerId, calleeId] });
+
+  const message = await Message.create({ chat: chat._id, sender: callerId, text, type: 'call' });
+  chat.lastMessage = message._id;
+  await chat.save();
+  return message.toObject({ flattenObjectIds: true });
+};
