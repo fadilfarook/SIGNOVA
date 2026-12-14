@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSocket } from './hooks/useSocket';
 import { useCall } from './hooks/useCall';
+import { useSignTranslation } from './hooks/useSignTranslation';
 import ChatPanel from './components/ChatPanel';
 import AuthScreen from './components/AuthScreen';
 import CallPage from './components/CallPage';
@@ -29,13 +30,18 @@ export default function App() {
   const [authError, setAuthError] = useState('');
   const [peerId, setPeerId] = useState('');
   const [peerName, setPeerName] = useState('');
-  const [signLanguageEnabled, setSignLanguageEnabled] = useState(false);
-  const [captionsEnabled, setCaptionsEnabled] = useState(false);
-  const [translation, setTranslation] = useState({ recognizedGesture: '', translatedText: '', confidence: null, history: [] });
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
   const { socket, connected, connectionError, onlineUsers, appError, clearAppError } = useSocket(session?.token);
   const callControls = useCall(socket);
+  const signTranslation = useSignTranslation({
+    socket,
+    call: callControls.call,
+    localStream: callControls.localStream,
+    cameraEnabled: callControls.cameraEnabled,
+    connectionState: callControls.connectionState,
+  });
   const ownStatus = useMemo(() => session && onlineUsers.includes(session.user.id), [onlineUsers, session]);
   const currentCall = callControls.call;
 
@@ -78,23 +84,6 @@ export default function App() {
       active = false;
     };
   }, [token]);
-
-  useEffect(() => {
-    const handleTranslation = (event) => {
-      if (!signLanguageEnabled) return;
-      const result = event.detail || {};
-      setTranslation((current) => ({
-        recognizedGesture: result.gesture || '',
-        translatedText: result.text || '',
-        confidence: typeof result.confidence === 'number' ? result.confidence : null,
-        history: result.text
-          ? [{ text: result.text, timestamp: result.timestamp || new Date().toISOString() }, ...current.history].slice(0, 20)
-          : current.history,
-      }));
-    };
-    window.addEventListener('signova:translation', handleTranslation);
-    return () => window.removeEventListener('signova:translation', handleTranslation);
-  }, [signLanguageEnabled]);
 
   useEffect(() => {
     if (currentCall?.direction === 'outgoing' && currentCall.callId) {
@@ -214,12 +203,14 @@ export default function App() {
                       connected={connected}
                     />
                     <TranslationPanel
-                      enabled={signLanguageEnabled}
-                      onToggle={() => setSignLanguageEnabled((enabled) => !enabled)}
-                      recognizedGesture={translation.recognizedGesture}
-                      translatedText={translation.translatedText}
-                      confidence={translation.confidence}
-                      history={translation.history}
+                      enabled={signTranslation.signLanguageEnabled}
+                      onToggle={signTranslation.toggleSignLanguage}
+                      recognizedGesture={signTranslation.localTranslation?.gesture || signTranslation.remoteSubtitle?.gesture || ''}
+                      translatedText={signTranslation.localTranslation?.text || signTranslation.remoteSubtitle?.text || ''}
+                      confidence={signTranslation.localTranslation?.confidence ?? signTranslation.remoteSubtitle?.confidence ?? null}
+                      history={signTranslation.history}
+                      modelAvailable={signTranslation.modelAvailable}
+                      signError={signTranslation.signError}
                     />
                   </div>
                 </section>
@@ -251,10 +242,17 @@ export default function App() {
               selectedCameraId={callControls.selectedCameraId}
               callError={callControls.callError}
               onClearCallError={callControls.clearCallError}
-              signLanguageEnabled={signLanguageEnabled}
-              onToggleSignLanguage={() => setSignLanguageEnabled((enabled) => !enabled)}
+              signLanguageEnabled={signTranslation.signLanguageEnabled}
+              onToggleSignLanguage={signTranslation.toggleSignLanguage}
               captionsEnabled={captionsEnabled}
               onToggleCaptions={() => setCaptionsEnabled((enabled) => !enabled)}
+              peerSigning={signTranslation.peerSigning}
+              remoteSubtitle={signTranslation.remoteSubtitle}
+              localTranslation={signTranslation.localTranslation}
+              signStatus={signTranslation.recognizerStatus}
+              modelAvailable={signTranslation.modelAvailable}
+              signError={signTranslation.signError}
+              onClearSignError={signTranslation.clearSignError}
               onToggleMicrophone={callControls.toggleMicrophone}
               onStartCamera={callControls.startCamera}
               onStopCamera={callControls.stopCamera}
@@ -274,7 +272,7 @@ export default function App() {
         />
       )}
       <div className="visually-hidden" aria-live="polite">
-        {signLanguageEnabled ? 'Sign language translation enabled' : 'Sign language translation disabled'}
+        {signTranslation.signLanguageEnabled ? 'Sign language translation enabled' : 'Sign language translation disabled'}
       </div>
     </>
   );

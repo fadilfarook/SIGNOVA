@@ -1,6 +1,7 @@
 const { Server } = require('socket.io');
 const { verifyToken } = require('../auth');
 const { registerCallHandlers, userRoom } = require('./calls');
+const { registerSignTranslationHandlers } = require('./signTranslation');
 const { getConversation, saveMessage } = require('../services/messageService');
 
 const CHAT_ROOM_PREFIX = 'private-chat:';
@@ -134,6 +135,7 @@ function initSocket(httpServer) {
     });
 
     registerCallHandlers(io, socket);
+    registerSignTranslationHandlers(io, socket);
 
     socket.on('disconnect', async () => {
       const stillOnline = (await io.in(userRoom(user.id)).fetchSockets()).length > 0;

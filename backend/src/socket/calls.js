@@ -10,9 +10,32 @@ const RING_TIMEOUT_MS = 30 * 1000;
 const calls = new Map();
 // userId -> callId  (a user can be in only one call at a time)
 const callByUser = new Map();
+const callEndedListeners = new Set();
 
+const CALL_ROOM_PREFIX = 'call:';
 const userRoom = (userId) => `user:${userId}`;
+const callRoom = (callId) => `${CALL_ROOM_PREFIX}${callId}`;
 const isValidId = (id) => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+
+function onCallEnded(listener) {
+  if (typeof listener === 'function') callEndedListeners.add(listener);
+  return () => callEndedListeners.delete(listener);
+}
+
+// Returns the active connected call only if the user is a current participant.
+function getActiveCallForUser(userId, callId) {
+  if (typeof callId !== 'string' || !callId || !isValidId(userId)) return null;
+  if (callByUser.get(userId) !== callId) return null;
+  const call = calls.get(callId);
+  if (!call || call.status !== 'connected') return null;
+  if (call.callerId !== userId && call.calleeId !== userId) return null;
+  return call;
+}
+
+function getPeerUserId(call, userId) {
+  if (!call) return null;
+  return call.callerId === userId ? call.calleeId : call.callerId;
+}
 
 function formatDuration(durationSeconds) {
   const minutes = Math.floor(durationSeconds / 60).toString().padStart(2, '0');
@@ -53,6 +76,15 @@ async function finishCall(io, callId, { event, reason, status }) {
   calls.delete(callId);
   callByUser.delete(call.callerId);
   callByUser.delete(call.calleeId);
+
+  for (const listener of callEndedListeners) {
+    try {
+      listener(io, callId, reason);
+    } catch (error) {
+      console.error('Error in call-ended listener:', error.message);
+    }
+  }
+  io.in(callRoom(callId)).socketsLeave(callRoom(callId));
 
   const endedAt = new Date();
   const durationSeconds = call.answeredAt
@@ -140,6 +172,7 @@ function registerCallHandlers(io, socket) {
     calls.set(callId, call);
     callByUser.set(user.id, callId);
     callByUser.set(calleeId, callId);
+    socket.join(callRoom(callId));
 
     io.to(userRoom(calleeId)).emit('call:incoming', {
       callId,
@@ -158,6 +191,7 @@ function registerCallHandlers(io, socket) {
     clearTimeout(call.ringTimer);
     call.status = 'connected';
     call.answeredAt = new Date();
+    socket.join(callRoom(payload.callId));
     // Caller starts WebRTC (sends the offer) only after receiving this.
     io.to(userRoom(call.callerId)).to(userRoom(call.calleeId)).emit('call:accepted', {
       callId: payload.callId,
@@ -219,4 +253,11 @@ function registerCallHandlers(io, socket) {
   });
 }
 
-module.exports = { registerCallHandlers, userRoom };
+module.exports = {
+  registerCallHandlers,
+  userRoom,
+  callRoom,
+  getActiveCallForUser,
+  getPeerUserId,
+  onCallEnded,
+};

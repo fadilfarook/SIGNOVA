@@ -159,6 +159,11 @@ h1, h2, h3, p { margin-top: 0; }
 .voice-call-stage h2 { margin: 28px 0 5px; font: 600 22px Manrope, sans-serif; }
 .voice-call-stage p { color: var(--muted); font-size: 12px; }
 .captions-placeholder { align-self: center; margin-top: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; color: #dce5f6; background: #101827; font-size: 11px; }
+.captions-bar { align-self: center; max-width: min(760px, 100%); margin-top: 12px; padding: 10px 16px; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 10px; border: 1px solid #88e0cf44; border-radius: 12px; color: #eef3fb; background: rgba(12, 18, 32, .9); box-shadow: 0 8px 24px #0006; }
+.captions-speaker { color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.captions-text { font-size: 16px; font-weight: 600; color: #ffffff; }
+.captions-meta { color: var(--muted); font-size: 11px; }
+.sign-status-bar { align-self: center; margin-top: 8px; padding: 6px 12px; border: 1px solid #a898ff33; border-radius: 9px; color: #d6cffc; background: #151d33; font-size: 11px; }
 .video-caption { position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 6px; color: #e9eef8; background: #0b111bb8; font-size: 8px; letter-spacing: .12em; }
 .video-name { position: absolute; bottom: 12px; left: 12px; color: #f0f3f9; text-shadow: 0 1px 5px #000; font-size: 12px; }
 .call-controls { display: flex; align-items: center; justify-content: center; gap: 14px; padding-top: 17px; }

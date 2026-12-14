@@ -126,6 +126,13 @@ export default function VideoCall({
   onToggleSignLanguage,
   captionsEnabled,
   onToggleCaptions,
+  peerSigning = false,
+  remoteSubtitle = null,
+  localTranslation = null,
+  signStatus = 'idle',
+  modelAvailable = false,
+  signError = '',
+  onClearSignError,
   onToggleMicrophone,
   onStartCamera,
   onStopCamera,
@@ -198,6 +205,12 @@ export default function VideoCall({
         {onClearCallError && <button type="button" onClick={onClearCallError} aria-label="Dismiss message">×</button>}
       </div>
     )}
+    {signError && (
+      <div className="alert" role="alert">
+        <span>{signError}</span>
+        {onClearSignError && <button type="button" onClick={onClearSignError} aria-label="Dismiss sign language message">×</button>}
+      </div>
+    )}
     {voiceOnly ? (
       <div className="voice-call-stage">
         <div className="voice-call-avatar">{contactName.slice(0, 1).toUpperCase()}</div>
@@ -210,7 +223,34 @@ export default function VideoCall({
         <VideoTile stream={localStream} label="YOU" name="You" muted className="local-video-tile" />
       </div>
     )}
-    {captionsEnabled && <div className="captions-placeholder" role="status">Live captions are not configured.</div>}
+    {captionsEnabled && remoteSubtitle && (
+      <div className="captions-bar" role="status" aria-live="polite">
+        <span className="captions-speaker">{remoteSubtitle.senderName || contactName}</span>
+        <span className="captions-text">{remoteSubtitle.text}</span>
+        {remoteSubtitle.gesture && (
+          <span className="captions-meta">
+            {remoteSubtitle.gesture}
+            {remoteSubtitle.confidence != null ? ` · ${Math.round(remoteSubtitle.confidence * 100)}%` : ''}
+          </span>
+        )}
+      </div>
+    )}
+    {captionsEnabled && !remoteSubtitle && peerSigning && (
+      <div className="captions-placeholder" role="status">
+        {contactName} enabled sign language translation — waiting for signs…
+      </div>
+    )}
+    {signLanguageEnabled && (
+      <div className="sign-status-bar" role="status" aria-live="polite">
+        {signStatus === 'camera_off'
+          ? 'Sign language is on — turn on your camera to send signs.'
+          : !modelAvailable
+            ? 'Sign language channel active — waiting for the AI/ML recognition model.'
+            : localTranslation
+              ? `Translated sign: ${localTranslation.text} (${localTranslation.gesture}, ${Math.round(localTranslation.confidence * 100)}%)`
+              : 'Sign language recognition is active.'}
+      </div>
+    )}
       <CallControls
         microphoneEnabled={microphoneEnabled}
         cameraEnabled={cameraEnabled}

@@ -7,6 +7,8 @@ export default function TranslationPanel({
   translatedText,
   confidence,
   history,
+  modelAvailable = false,
+  signError = '',
 }) {
   return (
     <section className="translation-card" aria-label="Sign language translation">
@@ -43,7 +45,13 @@ export default function TranslationPanel({
           </ul>
         </>
       )}
-      <div className="integration-note">AI recognition is provided by the SIGNOVA vision module.</div>
+      <div className="integration-note">
+        {signError
+          ? signError
+          : modelAvailable
+            ? 'AI recognition module connected.'
+            : 'AI recognition interface ready for Member 3’s vision module.'}
+      </div>
     </section>
   );
 }
