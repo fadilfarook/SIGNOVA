@@ -1,8 +1,13 @@
 const bcrypt = require('bcryptjs');
 const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
-const nodemailer = require('nodemailer');
 const User = require('../models/User');
+const {
+  createPasswordResetUrl,
+  formatMailerError,
+  sendPasswordResetEmail,
+  verifyPasswordResetMailer,
+} = require('../services/passwordResetMailer');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME_PATTERN = /^[a-zA-Z0-9_]{3,20}$/;
@@ -19,22 +24,6 @@ function passwordError(password) {
     return 'Password must include a lowercase letter, uppercase letter, number, and symbol.';
   }
   return null;
-}
-
-function passwordResetMailer() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM } = process.env;
-  const port = Number(SMTP_PORT);
-  if (!SMTP_HOST || !Number.isInteger(port) || port < 1 || port > 65535
-    || !SMTP_USER || !SMTP_PASS || !SMTP_FROM) {
-    return null;
-  }
-
-  return nodemailer.createTransport({
-    host: SMTP_HOST,
-    port,
-    secure: SMTP_SECURE === 'true',
-    auth: { user: SMTP_USER, pass: SMTP_PASS },
-  });
 }
 
 function publicUser(user) {
@@ -139,17 +128,11 @@ async function forgotPassword(req, res, next) {
     return res.status(400).json({ message: 'Enter a valid email address.' });
   }
 
-  const mailer = passwordResetMailer();
-  let frontendUrl;
   try {
-    frontendUrl = new URL(process.env.FRONTEND_URL);
-    if (!['http:', 'https:'].includes(frontendUrl.protocol)) throw new Error('Unsupported frontend URL protocol.');
-  } catch {
-    console.error('Password reset is unavailable: configure a valid FRONTEND_URL.');
-    return res.status(503).json({ message: 'Password reset is temporarily unavailable.' });
-  }
-  if (!mailer) {
-    console.error('Password reset is unavailable: configure the SMTP environment variables.');
+    createPasswordResetUrl();
+    await verifyPasswordResetMailer();
+  } catch (error) {
+    console.error('Password reset setup failed:', formatMailerError(error));
     return res.status(503).json({ message: 'Password reset is temporarily unavailable.' });
   }
 
@@ -165,20 +148,13 @@ async function forgotPassword(req, res, next) {
       { $set: { resetPasswordTokenHash: resetTokenHash, resetPasswordExpiresAt: expiresAt } }
     );
 
-    frontendUrl.pathname = '/reset-password';
-    frontendUrl.search = '';
-    frontendUrl.hash = '';
-    frontendUrl.searchParams.set('token', resetToken);
     try {
-      await mailer.sendMail({
-        from: process.env.SMTP_FROM,
-        to: user.email,
-        subject: 'Reset your SIGNOVA password',
-        text: `Use this link within 30 minutes to reset your SIGNOVA password:\n\n${frontendUrl.toString()}\n\nIf you did not request this, you can ignore this email.`,
-        html: `<p>Use this link within 30 minutes to reset your SIGNOVA password:</p><p><a href="${frontendUrl.toString()}">Reset password</a></p><p>If you did not request this, you can ignore this email.</p>`,
+      const delivery = await sendPasswordResetEmail({ to: user.email, token: resetToken });
+      console.info('Password reset email accepted by SMTP relay.', {
+        messageId: delivery.messageId,
       });
     } catch (error) {
-      console.error('Password reset email delivery failed:', error.code || error.name || 'unknown error');
+      console.error('Password reset email delivery failed:', formatMailerError(error));
       try {
         await User.updateOne(
           { _id: user._id, resetPasswordTokenHash: resetTokenHash },

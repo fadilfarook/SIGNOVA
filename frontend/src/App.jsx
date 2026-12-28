@@ -41,6 +41,7 @@ export default function App() {
     localStream: callControls.localStream,
     cameraEnabled: callControls.cameraEnabled,
     connectionState: callControls.connectionState,
+    participantId: session?.user?.id,
   });
   const ownStatus = useMemo(() => session && onlineUsers.includes(session.user.id), [onlineUsers, session]);
   const currentCall = callControls.call;
