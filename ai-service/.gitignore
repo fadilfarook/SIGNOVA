@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+ASL_Citizen/
+asl_landmarks*/
+X_*.npy
+y_*.npy
